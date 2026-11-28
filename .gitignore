@@ -1,0 +1,10 @@
+security-audit-out/
+audit-out/
+scan.json
+scan.md
+__pycache__/
+*.pyc
+.env
+.env.*
+*.pem
+*.key
