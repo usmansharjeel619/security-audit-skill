@@ -119,9 +119,15 @@ def match_line(line):
     return out
 
 
+# The scanned project is untrusted: its git config must not be able to run anything while we read it.
+# (core.fsmonitor and signature checks are commands taken from that config; diffs also pass --no-ext-diff and
+# --no-textconv below.)
+SAFE_GIT = ["git", "-c", "core.fsmonitor=false", "-c", "log.showSignature=false"]
+
+
 def git(root, *args, check=False):
     try:
-        r = subprocess.run(["git", "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
+        r = subprocess.run([*SAFE_GIT, "-C", str(root), *args], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", timeout=600)
         return r.stdout if r.returncode == 0 or not check else ""
     except Exception:
@@ -212,7 +218,7 @@ def cmd_history(root, max_commits):
             cur = ln[7:]
         elif ln and SENSITIVE_FILES.search(ln) and not EXAMPLE_ENV.search(ln):
             out["sensitive_files_ever_added"].append({"file": ln, "commit": cur})
-    cmd = ["git", "-C", str(root), "log", "--all", "-p", "-U0", "--no-color", "--format=commit:%h", f"-n{max_commits}"]
+    cmd = [*SAFE_GIT, "-C", str(root), "log", "--all", "-p", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--format=commit:%h", f"-n{max_commits}"]
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                 errors="replace")
@@ -242,7 +248,7 @@ def cmd_history(root, max_commits):
 def git_z(root, *args, data=None):
     """NUL-separated output of a git command as a list of byte strings, or None if git failed."""
     try:
-        r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(root), *args], input=data,
+        r = subprocess.run([*SAFE_GIT, "-C", str(root), *args], input=data,
                            capture_output=True, timeout=600)
     except Exception:
         return None
