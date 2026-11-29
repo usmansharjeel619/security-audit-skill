@@ -5,7 +5,8 @@ Subcommands
   detect     project types, stacks, manifests, entry points (start of every audit)
   secrets    scan the working tree for secret patterns. NEVER prints a secret value.
   history    scan the whole git history (all branches) for secret patterns and sensitive files. Never prints values.
-  hygiene    .gitignore coverage, tracked sensitive files, file-permission hints
+  hygiene    .gitignore coverage, tracked sensitive files, file-permission hints, and unanchored `android/`, `ios/`,
+             `build/` or `dist/` ignore rules that match source-like files (code that may be missing from builds)
   workflows  GitHub Actions checks: unpinned actions, broad permissions, pull_request_target, privileged triggers
              that fetch pull-request code, `${{ github.event.* }}` and inputs pasted into `run:` / `script:` blocks
   all        run all of the above
@@ -68,6 +69,14 @@ SENSITIVE_FILES = re.compile(r"(?i)(?:^|/)(?:\.env(?:\.[\w.\-]+)?|.*\.pem|.*\.p1
 EXAMPLE_ENV = re.compile(r"(?i)(?:\.example|\.sample|\.template|\.dist)$")
 GITIGNORE_WANT = [".env", "*.pem", "*.key", "*.p12", "*.jks", "*.keystore", "node_modules", "*.log", "*.sqlite", "*.db",
                   "*.tfstate", "*.tfvars"]
+# Folders usually ignored as build output; an unanchored rule for one also hides same-named source folders deeper down.
+BUILD_DIRS = {"android", "ios", "build", "dist"}
+SOURCE_EXT = {".kt", ".kts", ".java", ".swift", ".m", ".mm", ".c", ".cc", ".cpp", ".h", ".hpp", ".ts", ".tsx", ".jsx",
+              ".dart", ".rs", ".go", ".py", ".rb", ".cs", ".php"}
+# Third-party or tool-written trees (compared in lower case): ignoring files there is expected.
+VENDOR_DIRS = {"node_modules", "vendor", "pods", ".gradle", ".cxx", ".venv", "venv", "site-packages",
+               "bower_components", "deriveddata", ".dart_tool", ".expo", ".next", "__pycache__"}
+GENERATED_IN_BUILD = {"generated", "intermediates", "outputs", "tmp"}  # directly below a `build` folder
 
 
 def fp(text):
@@ -230,8 +239,93 @@ def cmd_history(root, max_commits):
     return out
 
 
+def git_z(root, *args, data=None):
+    """NUL-separated output of a git command as a list of byte strings, or None if git failed."""
+    try:
+        r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", str(root), *args], input=data,
+                           capture_output=True, timeout=600)
+    except Exception:
+        return None
+    if r.returncode not in (0, 1):  # check-ignore exits 1 when nothing matches
+        return None
+    return r.stdout.split(b"\0")[:-1]
+
+
+def unanchored_build_dir(pattern):
+    """The build-folder name if an ignore pattern matches that name at any depth, otherwise None."""
+    if pattern.startswith("!"):
+        return None
+    name = pattern.rstrip()
+    anywhere = name.startswith("**/")
+    while name.startswith("**/"):
+        name = name[3:]
+    if anywhere:
+        name = re.sub(r"(?:/\*{1,2})+$", "", name)
+    name = re.sub(r"\[([A-Za-z])([A-Za-z])\]",  # `[Bb]uild`
+                  lambda m: m.group(1) if m.group(1).lower() == m.group(2).lower() else m.group(0), name)
+    # a slash at the start or in the middle anchors the pattern (it then fails to equal a name below);
+    # a trailing slash only means "folders"
+    name = name.rstrip("/").lower()
+    return name if name in BUILD_DIRS else None
+
+
+def looks_like_hidden_source(path):
+    parts = path.lower().split("/")
+    dirs, name = parts[:-1], parts[-1]
+    if os.path.splitext(name)[1] not in SOURCE_EXT or name.endswith(".d.ts"):
+        return False
+    if not BUILD_DIRS.intersection(dirs) or VENDOR_DIRS.intersection(dirs):
+        return False
+    return not any(a == "build" and b in GENERATED_IN_BUILD for a, b in zip(dirs, dirs[1:]))
+
+
+def unanchored_ignore_rules(root):
+    """(rules, error): unanchored build-folder rules in `.gitignore` files that match source-like files now.
+
+    Git itself decides what matches (nested files, negations). Tracked files that match are included, because tools
+    that apply ignore files can still leave them out. Only paths are reported; no file content is read.
+    """
+    failed = "unanchored ignore rules not checked: git failed here (not a git work tree?)"
+    tracked_by_path = {}
+    for which in ("--others", "--cached"):
+        listed = git_z(root, "ls-files", "-z", which, "--ignored", "--exclude-standard")
+        if listed is None:
+            return [], failed
+        for raw in listed:
+            if looks_like_hidden_source(raw.decode("utf-8", "replace")):
+                tracked_by_path[raw] = which == "--cached"
+    if not tracked_by_path:
+        return [], None
+    fields = git_z(root, "check-ignore", "--no-index", "-v", "-z", "--stdin",
+                   data=b"".join(p + b"\0" for p in tracked_by_path))
+    if fields is None:
+        return [], failed
+    rules = {}
+    for i in range(0, len(fields) - 3, 4):  # source, line number, pattern, path
+        source, number, pattern = (x.decode("utf-8", "replace") for x in fields[i:i + 3])
+        name = unanchored_build_dir(pattern)
+        # skip the user's global excludes and .git/info/exclude: only .gitignore files travel with the project
+        if not name or os.path.basename(source) != ".gitignore" or os.path.isabs(source):
+            continue
+        rule = rules.setdefault((source, int(number)), {
+            "file": source, "line": int(number), "pattern": pattern, "severity": "medium", "matched_source_files": 0,
+            "tracked": 0, "examples": [],
+            "note": f"matches `{name}` at any depth; if only build output is meant, anchor it (for example `/{name}/`) "
+                    "and check these files are committed and present in the shipped build"})
+        rule["matched_source_files"] += 1
+        rule["tracked"] += tracked_by_path.get(fields[i + 3], False)
+        rule["examples"].append(fields[i + 3].decode("utf-8", "replace"))
+    for rule in rules.values():
+        rule["examples"] = sorted(rule["examples"])[:5]
+    return [rules[k] for k in sorted(rules)], None
+
+
 def cmd_hygiene(root):
-    res = {"gitignore": {"exists": False, "missing_patterns": []}, "tracked_sensitive_files": [], "notes": []}
+    res = {"unanchored_ignore_rules": [], "gitignore": {"exists": False, "missing_patterns": []},
+           "tracked_sensitive_files": [], "notes": []}
+    res["unanchored_ignore_rules"], error = unanchored_ignore_rules(root)
+    if error:
+        res["notes"].append(error)
     gi = Path(root) / ".gitignore"
     if gi.exists():
         res["gitignore"]["exists"] = True

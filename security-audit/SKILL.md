@@ -156,6 +156,7 @@ lead reviewer merges, de-duplicates and independently verifies the findings befo
 - Every finding has evidence and no secret value; every Critical/High and every chain was verified by a second look.
 - The coverage table shows which attacker techniques were checked; unchecked ones are in "not verified".
 - The "not verified" list is honest and specific.
+- Shipped packages were checked against the source (`25`); every finding ID has an owner or a recorded decision (`30`).
 - `references/99-common-mistakes.md` was read (false positives, over-claiming, missed classes).
 
 ## Files

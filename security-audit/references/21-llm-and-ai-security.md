@@ -36,6 +36,20 @@ is not a security boundary.**
 - **Error handling:** provider errors/rate limits do not leak keys, internal URLs or raw payloads to clients; fallbacks do not silently switch to a less safe provider/key.
 - **Test suite:** a small set of injection and abuse tests runs in CI (known payloads, jailbreak strings, long inputs, output-injection strings), with a fake model for deterministic tests; promptfoo/garak for deeper checks on a test deployment only.
 
+## Generated content committed to the repository
+
+Machine translations, generated copy, code, data or documentation that is checked in is model output shipped to every
+user, and nobody reads all of it. Validate it **automatically**: in the script that writes it (reject and regenerate)
+and in CI over **all** entries, old ones too.
+
+- placeholders and format specifiers identical to the source (names and counts);
+- no markup, script or link that the source does not have;
+- no leaked model tokens or chatter: special tokens, role markers, reasoning text, code fences, "Here is the…";
+- the correct writing system for the target language (Unicode script), allowing listed names and units;
+- not empty or truncated; valid encoding and file format.
+
+These checks do not judge meaning: list human (or native-speaker) review under "Not verified" until someone has done it.
+
 ## How to review
 
 1. Find every model call (`generateContent`, `chat.completions`, `messages.create`, `invoke`, SDK clients) and note: who can trigger it, what goes in, what comes out, where output goes next, cost per call, limits.

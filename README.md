@@ -20,9 +20,11 @@ An agent skill for Claude Code, OpenAI Codex or any agent that reads `SKILL.md`.
 6. **Reports** with a CVSS-aligned severity rubric (Critical / High / Medium / Low / Info), confidence levels, strict
    evidence rules (`file:line`, never a secret value) and a standard template: findings, attack paths, technique
    coverage, what was checked and found clean, and what was **not** verified.
-7. **Resolves** the findings: failing test first, smallest fix, full test suite, then the attacker check again for the
+7. **Resolves** the findings: every finding assigned (fix, accepted risk or deferred) and reconciled at the end;
+   failing test first, smallest fix, full test suite, existing clients checked, then the attacker check again for the
    technique and its variants, with the report and fix log updated. Only low-risk fixes are batched; risky changes wait
-   for the owner. A **re-audit** of the changed areas closes the work.
+   for the owner. A **re-audit** of the changed areas closes the work, and approved deployments follow a checklist with
+   backup, rollback and a user-flow test.
 8. **Optionally splits the audit across several agents or models** by domain, with a lead reviewer who merges,
    de-duplicates and independently verifies the findings.
 
@@ -92,7 +94,9 @@ python3 security-audit/scripts/scan.py all ./my-project --out ../audit-out   # e
 ```
 
 The `workflows` check flags unpinned actions, broad permissions, privileged triggers that fetch pull-request code and
-`${{ github.event.* }}` expressions inside `run:` / `script:` blocks.
+`${{ github.event.* }}` expressions inside `run:` / `script:` blocks. The `hygiene` check also reports unanchored
+`android/`, `ios/`, `build/` and `dist/` rules in `.gitignore` files that match source files, a way code goes missing
+from released packages.
 
 Write the output **outside** the project, so nothing sensitive lands in the repository. The script is a starting
 point and a cross-check, not a replacement for gitleaks, trufflehog or semgrep.

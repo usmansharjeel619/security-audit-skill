@@ -41,6 +41,20 @@ reviewed updates; add `npm audit --omit=dev --audit-level=high` (or osv-scanner)
 (`npm ci`); add SBOM generation. Regression test: CI fails on new High/Critical runtime advisories; a test that
 exercises the fixed code path with the previously malicious input where the advisory describes one.
 
+## Review the dependency fix itself
+
+An upgrade brings in new third-party code, so it is a supply-chain change too.
+
+- Do not force a **major-version override** (`overrides`, `resolutions`) or install a version **published within the last
+  two weeks** just to silence a **Moderate advisory in build tooling**. Record it as accepted or deferred (30) with the
+  reason and a review date, and take the fix when the parent package adopts it.
+- Check publish dates before installing, also for the new transitive versions in the lockfile diff:
+  `npm view <package> time --json` (other registries show release dates on the package page or API).
+- Read the lockfile diff for unexpected packages, new install scripts and changed registry URLs. Then build, test and
+  run what the dependency is used for.
+- A High or Critical reachable at runtime whose only fix is very new or a major version: give the owner the trade-off
+  and let them decide.
+
 ## Evidence
 
 Package, installed version, advisory ID (GHSA/CVE), affected range, fixed version, reachable? (yes/no/unknown and why), tool + version, date of the advisory data. Advisory data ages in days: record the date.

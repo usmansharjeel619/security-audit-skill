@@ -25,6 +25,9 @@
 - **Native/mobile config**: exported components, cleartext traffic, backup flags, deep-link handlers, WebView settings.
 - **The pipeline**: `pull_request_target`, unpinned actions, long-lived cloud keys, OTA publish rights.
 - **Dependencies that are fine in `package.json` but old in the lockfile** (or the reverse); transitive vulnerabilities in runtime code.
+- **What the shipped package lacks:** an ignore rule or packaging filter dropped modules or security settings, while the
+  tests passed on the source tree (25).
+- **Committed generated content** (machine translations and the like) that nothing validates (21).
 
 ## Attacker-pass mistakes
 
@@ -45,7 +48,12 @@
 - **Changing files other people or agents are editing.** `git status` first; claim files.
 - **Large fixes without tests**, or tests that pass without the fix (always watch the test fail first).
 - **Fixing symptoms** (blocklist a payload) instead of the cause (parameterise, allowlist, authorise).
-- **Silent behaviour change** for existing clients: published app versions keep calling old endpoints.
+- **Silent behaviour change** for existing clients: published app versions keep calling old endpoints. Read the code
+  that handles every changed error, response shape, auth rule or limit; a new error needs a readable message (30).
+- **Findings silently dropped** between report and fix: reconcile every ID before reporting done (30).
+- **Deploying without a way back:** no fresh backup, no rollback copy, or only a health check afterwards (30).
+- **Assuming two green branches make a green merge** (31).
+- **Silencing a Moderate build-tool advisory** with a forced major override or a days-old release (11).
 - **Closing a finding as fixed on the strength of code alone** when the fix must be deployed, restarted or rotated to take effect. Keep: written · tested · deployed · verified live.
 - **Empty "not verified" list.** There is always something you could not check.
 - **Reports written only for developers or only for the owner.** Write both layers.

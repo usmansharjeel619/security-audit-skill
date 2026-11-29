@@ -82,6 +82,41 @@ test('security headers', async () => { const h = (await api().get('/')).headers;
 test('cors does not reflect arbitrary origin with credentials', async () => { const r = await api().get('/me').set('Origin','https://evil.test'); expect(r.headers['access-control-allow-origin']).not.toBe('https://evil.test'); });
 ```
 
+## Client compatibility (new or changed errors)
+```js
+test('every server error code has a message in every shipped language', () => {
+  for (const code of SERVER_ERROR_CODES)
+    for (const lang of LANGUAGES) expect(userMessage(code, lang)).not.toMatch(new RegExp(`^$|${code}`));
+});
+```
+
+## Generated content (machine translations and the like)
+```js
+const holes = (s) => (s.match(/\{\w+\}/g) ?? []).sort();         // match the project's placeholder syntax
+const SCRIPT = { ar: /\p{Script=Arabic}/u, ru: /\p{Script=Cyrillic}/u, zh: /\p{Script=Han}/u };
+test('generated strings are safe to ship', () => {
+  for (const [lang, dict] of Object.entries(TRANSLATIONS))
+    for (const [source, out] of Object.entries(dict)) {
+      expect(out.trim()).not.toBe('');
+      expect(holes(out)).toEqual(holes(source));
+      expect(out).not.toMatch(/<\/?[a-z][^>]*>|<\|[^|]*\|>|`{3}/i);  // adjust if the source itself has markup
+      if (SCRIPT[lang] && !NAMES_ONLY.has(source)) expect(out).toMatch(SCRIPT[lang]);
+    }
+});
+```
+
+## Shipped artefact (CI, after the build; Android example, bash)
+```bash
+set -euo pipefail
+apk=path/to/release.apk; tmp=$(mktemp -d)
+unzip -Z1 "$apk" > "$tmp/files"
+unzip -p "$apk" 'classes*.dex' > "$tmp/dex"
+for lib in libexample.so; do grep -q "/$lib\$" "$tmp/files" || { echo "missing library: $lib"; exit 1; }; done
+for text in 'ExampleModuleName' 'Example module error text'; do          # strings that survive shrinking
+  grep -aqF -- "$text" "$tmp/dex" || { echo "missing from code: $text"; exit 1; }
+done
+```
+
 ## Configuration lint (CI, language-independent)
 - Fail if: `usesCleartextTraffic="true"`, `debuggable="true"`, `NSAllowsArbitraryLoads`, `nodeIntegration: true`, `rejectUnauthorized: false`, `verify=False`, `StrictHostKeyChecking=no`, `curl … | sh`, `permissions: write-all`, un-pinned third-party action, a secret pattern in the diff.
 - `npm audit --omit=dev --audit-level=high` / `osv-scanner` exits non-zero.

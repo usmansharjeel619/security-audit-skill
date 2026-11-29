@@ -20,6 +20,22 @@ careful, small and reversible.
 | Git history rewrite, force push, deploy, publish, release, spending money | explicit approval each time |
 | Rotating a leaked credential | owner/operator action: give the steps; verify the old one is dead afterwards |
 
+## Assign every finding (before the first fix)
+
+Findings get lost between report and fix: Low ones, merged duplicates, "later" items. Before changing code, list
+**every** finding and chain ID from the report in the assignment table (`templates/fix-log.md`), each with one decision:
+
+| Decision | The row needs |
+|---|---|
+| **Fix** | one named owner (agent or person) |
+| **Accepted risk** | the owner's reason, in their words (see *Accepting risk*) |
+| **Deferred** | why, what it waits for, when it is looked at again, and that the owner has been told |
+
+No blank rows and no ranges ("all the Lows"). **Before reporting done, reconcile:** take the ID list from the report
+itself (not from the table or memory), compare both ways and give every ID a final status. Merged duplicates list both
+IDs; findings opened while fixing are added to both documents. State the counts (fixed, accepted, deferred, open, false
+positive); they must add up to the number of IDs.
+
 ## Loop (for each confirmed finding)
 
 1. **Pick** the next finding: Critical and High first, then the cheapest strong link that breaks a chain, then quick
@@ -32,7 +48,8 @@ careful, small and reversible.
    helper or middleware over per-site patches. Keep public behaviour the same unless the approval matrix says otherwise.
    Do not reformat unrelated code, upgrade unrelated packages or refactor beyond need.
 4. **Run the new test, then the full suite,** type-check and lint. Fix what you broke. Never weaken, skip or delete an
-   existing test to get a pass without telling the owner why.
+   existing test to get a pass without telling the owner why. If errors, response shapes, authentication or limits
+   changed, check the clients too (*Existing clients and user messages*, below).
 5. **Attack it again.** Re-run the playbook entry (`40-attacker-playbook.md`) for that technique against the fixed code,
    including each item under *Variants*, and search for sibling instances of the same pattern. Add test cases for the
    variants. Anything new joins this finding or becomes its own.
@@ -43,6 +60,21 @@ careful, small and reversible.
 8. **Commit** per finding (message: `security: <ID> <short description>`; what and why, no exploit detail beyond need,
    no secrets) only when the owner has asked for commits; never push without approval. In a public repository, agree
    with the owner when fix and test become public and how installed users get the update.
+
+## Existing clients and user messages
+
+A server-side fix can be correct and still lock users out or show them a raw error. Whenever a fix changes an **error
+code or status, a request or response shape, authentication or session behaviour, or a limit**:
+
+1. **Read the code that consumes it:** search every client (web, mobile, desktop, CLI, scripts, integrations) for the
+   codes, status checks and field names, including how shared request helpers handle errors (a new `401` may sign the
+   user out; a `429` may be retried in a loop).
+2. **Check versions already installed** (read the client at its released tags): what do they do with the new answer?
+3. **Every new error reaches the user as a readable message, translated** into each language the product ships, saying
+   what to do next (wait, sign in again, send less). Never a raw code, a crash or silence.
+4. **Test it from the client side** (the error maps to its message; the session survives when it should) and run the
+   client's own tests, type-check and translation check.
+5. A change that users will notice needs the owner's approval (matrix above).
 
 ## Batching
 
@@ -87,8 +119,30 @@ Fixes change the attack surface. Review them as new code:
 4. Re-walk every chain and update the coverage table.
 5. Have a second agent or person review the Critical and High fixes when possible.
 
+## Deploying approved fixes
+
+Only with explicit approval for this deployment (matrix above), naming the target and the checks to run on it. Follow
+the project's runbook; make sure these happen:
+
+1. **Before:** record the running version. Take a **fresh backup** of data and configuration (not last night's) and
+   check it can be read. Keep a **rollback copy of the current code** (or the previous image or release) and know how to
+   restore, including after a migration that cannot be reversed.
+2. **Install exactly what the runtime needs,** from the lockfile, when dependencies changed. Read how the service starts
+   first: do not drop development dependencies if it runs through one (a TypeScript runner, a loader, a process
+   manager).
+3. **Restart, then check:** health endpoint, the new version is the one running, migrations applied (read the migration
+   record, not only the exit code), no new errors in the logs since the restart.
+4. **Smoke-test a real user flow** end to end (sign in, the main action, one fixed path refusing the bad request) with a
+   test account, within the live limits in `42`. A health check does not show that users can work.
+5. **Clean up** test accounts and data; say what could not be removed.
+6. **Restrict permissions** on the database (with its journal or WAL files), backups, rollback copies and secret files
+   to the accounts that need them (`24`), and read the modes back.
+7. **If a check fails,** roll back, confirm the old version works and report. Record versions, backup and rollback
+   locations and every result. Only what was checked on the live system becomes `Fixed and verified`.
+
 ## Closing
 
+- Reconcile the assignment table against the report: no ID without a final status.
 - Update the report: fixed / open / accepted-risk / needs owner action, with dates and the tests that guard each fix.
 - Update the project's own documentation (AGENTS.md/README/runbooks) for lasting changes (new env vars, new limits, new
   tests).

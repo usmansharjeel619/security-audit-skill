@@ -80,7 +80,8 @@ Permissions and SDK data flows match store declarations; consent flows for ads/a
 
 1. Read manifest, plist, network config, gradle, app config and every native module.
 2. If an APK/IPA is available: unpack (`apktool`, `unzip`), read the merged manifest (`aapt dump badging`), grep strings for URLs, keys and tokens (`apkleaks`, `strings`), check signing (`apksigner verify --print-certs`), run MobSF static.
-3. Dynamic checks (traffic interception, Frida, storage inspection on a rooted/test device) → only on the owner's test device/build; otherwise list in **Not verified**.
+3. Check that the package has what the source says it has: native and own modules, libraries, permissions and security settings (`25-cicd-and-release.md`, *Verify the shipped artefact against the source*). Class names may be shortened, so search for strings that survive the build.
+4. Dynamic checks (traffic interception, Frida, storage inspection on a rooted/test device) → only on the owner's test device/build; otherwise list in **Not verified**.
 
 ## Fix and regression tests
 

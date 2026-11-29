@@ -11,7 +11,7 @@ agent following SKILL.md is enough for most projects.
 | **Domain auditors** (2–6 agents) | Each owns a slice, follows only its reference files, writes findings with its own ID prefix |
 | **Attacker reviewer** (optional) | Runs the attacker pass (40–42) across slices, looks at the seams between them and builds chains (`CH-n`) from everyone's findings |
 | **Verifier** (the lead, or a different model/agent) | Independently re-checks every Critical/High and a sample of the rest before they are reported |
-| **Fixer(s)** (after the report) | Apply approved fixes one finding at a time (30-fix-phase.md); one fixer per file set, never two on the same files |
+| **Fixer(s)** (after the report) | Apply approved fixes one finding at a time (30-fix-phase.md); one fixer per file set, never two on the same files; merge as in *Parallel fixing and merging* |
 
 ## How to split
 
@@ -50,6 +50,28 @@ Return: a table of findings (ID, severity, confidence, title, location).
 5. **Resolve conflicts** ("agent A says protected, agent B says open"): trace the actual call path together; record the resolution.
 6. **Gaps:** compare the attack-surface table with the findings and checked-clean lists; every row must be covered by someone, otherwise add it to "not verified" or assign it.
 7. **Write the final report:** global ordering by severity, stable IDs from each agent's prefix, consolidated "checked clean" and "not verified", an "owner actions" list in dependency order (rotate keys → deploy fix → enable restriction), and the 5-line summary.
+
+## Parallel fixing and merging
+
+Before the fixers start, the lead sets up and records in the tracker:
+
+- the assignment table (30): every finding ID has an owner or a recorded decision;
+- an **own checkout** (worktree or clone) and branch for each agent, and an **own test port**, test database and
+  temporary folder, so one run cannot hit another's server or data;
+- **numbers reserved in advance** for anything two branches could both take: database migrations, version or build
+  numbers;
+- who owns each shared file; a change to a shared contract (helper signature, error shape, schema) is told to the others.
+
+Merging:
+
+1. Merge one branch at a time into an integration branch. Read both sides of every conflict and keep both sides' tests.
+2. **Re-run every suite on the merged result** (tests, type-check, lint, build, from a clean install). Never assume two
+   green branches make a green merge: a clean text merge can still duplicate or reorder migrations, call a changed
+   helper the old way or leave a test double that no longer matches.
+3. Run the migrations on an empty database and on a copy of the previous schema with sample data.
+4. Where one branch's test expects behaviour another changed on purpose, update the expectation and say so; never delete
+   it to get a pass.
+5. The re-audit (30) runs on the merged commit, which is the one that ships.
 
 ## Rules for parallel work
 
