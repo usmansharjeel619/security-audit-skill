@@ -1,6 +1,6 @@
 # Authentication and session management
 
-Maps to: OWASP A07, ASVS V2/V3, API2:2023 (Broken Authentication), MASVS-AUTH, CWE-287/306/384/613/640.
+Maps to: OWASP A07, ASVS V2/V3, API2:2023 (Broken Authentication), MASVS-AUTH, CWE-287/306/384/640/1462–1464.
 
 ## Identity and credentials
 

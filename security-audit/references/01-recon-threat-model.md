@@ -77,6 +77,9 @@ parsers, cron/systemd timers, webhooks, queue consumers, admin scripts.
 Mark every row **reachable by**: anonymous / any logged-in user / specific role / internal only. Anything anonymous or
 any-user that writes, spends money, calls an AI provider, sends email/SMS, or touches files gets audited first.
 
+These attacker positions and the assets above are the starting points and goals of the attacker pass
+(`40-attacker-playbook.md`).
+
 ## 6. Output of phase 1
 
 - Project type(s) and stack, versions of runtimes and frameworks.

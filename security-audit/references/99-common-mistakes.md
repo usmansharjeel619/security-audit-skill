@@ -26,6 +26,17 @@
 - **The pipeline**: `pull_request_target`, unpinned actions, long-lived cloud keys, OTA publish rights.
 - **Dependencies that are fine in `package.json` but old in the lockfile** (or the reverse); transitive vulnerabilities in runtime code.
 
+## Attacker-pass mistakes
+
+- **Imagined chains:** joining findings whose output cannot really be used as the next input, or assuming a capability
+  nobody showed.
+- **Adding up severities** instead of scoring the end-to-end scenario.
+- **Closing one variant:** the reported route is fixed while its export, socket, mobile or old-version sibling is open.
+- **A reproduction that never failed,** or failed for a setup reason.
+- **A "local" copy with production settings,** which sends real mail, spends money or changes live data.
+- **Proving too much:** reading more data, sending more requests or using a stronger input than the proof needs.
+- **Silent gaps:** techniques not checked are "not verified", not "clean".
+
 ## Process mistakes
 
 - **Printing a secret** into the report, chat or a commit. Fingerprint only.

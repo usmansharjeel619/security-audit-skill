@@ -6,7 +6,8 @@ Subcommands
   secrets    scan the working tree for secret patterns. NEVER prints a secret value.
   history    scan the whole git history (all branches) for secret patterns and sensitive files. Never prints values.
   hygiene    .gitignore coverage, tracked sensitive files, file-permission hints
-  workflows  GitHub Actions checks: unpinned actions, pull_request_target, broad permissions, script injection
+  workflows  GitHub Actions checks: unpinned actions, broad permissions, pull_request_target, privileged triggers
+             that fetch pull-request code, `${{ github.event.* }}` and inputs pasted into `run:` / `script:` blocks
   all        run all of the above
 
 Evidence format is file:line (and commit id for history). A finding shows the rule name, a length and a short
@@ -257,20 +258,144 @@ def cmd_hygiene(root):
 
 
 USES = re.compile(r"^\s*-?\s*uses:\s*([^\s#]+)")
+# `run:` is shell; `script:` is code too (actions/github-script, remote-ssh actions).
+SCRIPT_KEY = re.compile(r"^(\s*(?:-\s+)?)(?:run|script)\s*:\s*(.*)$")
+EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}")
+CONTEXT_REF = re.compile(r"(?<![\w.])(?:github\.event(?:\.[\w*\-]+|\[[^\]]*\])*|github\.head_ref|inputs\.[\w\-]+)")
+# Event fields whose text an outsider can choose.
+UNTRUSTED_FIELD = re.compile(r"\.(?:title|body|message|head_ref|head_branch|ref|label|name|email|page_name|default_branch|"
+                             r"display_title)$")
+SAFE_REF = re.compile(r"^github\.event\.(?:(?:[\w*\-]+\.)*(?:number|id|node_id|sha|head_sha|before|after|login)|action|"
+                      r"(?:[\w*\-]+\.)*base\.(?:ref|label)|(?:repository|organization)\.[\w.\-]+)$")
+PRIVILEGED_TRIGGERS = ("pull_request_target", "workflow_run", "issue_comment")
+# Expressions or refs that resolve to code written by the pull-request author.
+PR_HEAD = re.compile(r"github\.event\.pull_request\.(?:head\.(?:sha|ref|label|repo\.[\w.]+)|merge_commit_sha)|github\.head_ref|"
+                     r"github\.event\.workflow_run\.(?:head_sha|head_branch|head_commit\.id|head_repository\.[\w.]+)|"
+                     r"refs/pull/|(?<![\w/])pull/[^\s/]+/(?:head|merge)\b")
+GIT_FETCHES = re.compile(r"\bgit\b.*\b(?:checkout|fetch|switch|merge|pull|clone|reset|cherry-pick|worktree)\b")
+
+
+def strip_comment(line):
+    """Drop a YAML comment (a `#` at the start or after a space, outside quotes)."""
+    quote = ""
+    for i, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = ""
+        elif ch in "'\"" and (i == 0 or line[i - 1] in " \t:[{,-"):
+            quote = ch
+        elif ch == "#" and (i == 0 or line[i - 1] in " \t"):
+            return line[:i]
+    return line
+
+
+def script_lines(lines):
+    """{line number: text} for every `run:` / `script:` value, including multi-line block scalars."""
+    found, i = {}, 0
+    while i < len(lines):
+        m = SCRIPT_KEY.match(lines[i])
+        i += 1
+        if not m:
+            continue
+        column, value = len(m.group(1)), m.group(2).strip()
+        if not strip_comment(value).strip():
+            # `run:` followed by a mapping is a job or `defaults.run`, not a script.
+            following = next((x for x in lines[i:] if x.strip()), "")
+            if re.match(r"^\s*(?:-\s|[\w\-]+\s*:(?:\s|$))", following):
+                continue
+        elif not re.match(r"^[|>][+\-0-9]*\s*(?:#.*)?$", value):
+            found[i] = value
+        while i < len(lines) and (not lines[i].strip() or len(lines[i]) - len(lines[i].lstrip()) > column):
+            found[i + 1] = lines[i]
+            i += 1
+    return found
+
+
+def expression_findings(text):
+    """(rule, severity, reference) for risky `${{ }}` expressions in one line of script."""
+    for expr in EXPRESSION.findall(text):
+        bare = re.sub(r"'[^']*'", "''", expr).strip()
+        boolean = re.match(r"^!?\s*(?:contains|startsWith|endsWith)\s*\(", bare) or re.search(r"[=!]=", bare)
+        if boolean and "||" not in bare and "&&" not in bare:
+            continue  # evaluates to true/false, nothing to inject
+        if re.search(r"(?i)toJSON\(\s*github\s*\)", bare):
+            yield "script-injection", "high", "toJSON(github)"
+        for ref in CONTEXT_REF.findall(bare):
+            whole_event = re.search(r"(?i)toJSON\(\s*" + re.escape(ref) + r"\s*\)", bare) and not SAFE_REF.match(ref)
+            if ref.startswith("inputs."):
+                yield "input-expression-in-script", "low", ref
+            elif ref.startswith(("github.event.inputs", "github.event.client_payload")):
+                yield "input-expression-in-script", "medium", ref
+            elif SAFE_REF.match(ref):
+                continue
+            elif ref == "github.head_ref" or whole_event or UNTRUSTED_FIELD.search(ref):
+                yield "script-injection", "high", ref
+            else:
+                yield "event-expression-in-script", "low", ref
+
+
+def pwn_request_findings(lines, scripts):
+    """Privileged triggers whose jobs check out or fetch pull-request code."""
+    triggers, in_on = set(), False
+    for ln in lines:
+        code = strip_comment(ln).rstrip()
+        m = re.match(r"""^(?:on|'on'|"on")\s*:(.*)$""", code)
+        if m:
+            in_on, code = True, m.group(1)
+        elif in_on and code and not code[0].isspace() and not code.startswith("-"):
+            in_on = False
+        if in_on:
+            triggers.update(t for t in re.findall(r"\w+", code) if t in PRIVILEGED_TRIGGERS)
+    if not triggers:
+        return
+    severity = "critical" if "pull_request_target" in triggers else "high"
+    # environment variables that carry the PR head, so `git checkout "$X"` and `ref: ${{ env.X }}` are caught
+    carriers = set()
+    for ln in lines:
+        m = re.match(r"^\s*(\w+)\s*:\s*(.*)$", strip_comment(ln))
+        if m and m.group(1) not in ("ref", "repository", "run", "script") and PR_HEAD.search(m.group(2)):
+            carriers.add(m.group(1))
+    via_env = re.compile(r"(?:\$\{?|env\.)(?:" + "|".join(map(re.escape, carriers)) + r")\b") if carriers else None
+    for i, ln in enumerate(lines, 1):
+        if i in scripts:
+            code = scripts[i].strip()
+            if code.startswith("#"):
+                continue
+            flat = EXPRESSION.sub(lambda m: m.group(0).replace(" ", ""), code)
+            hit = re.search(r"\bgh\s+pr\s+checkout\b", flat) or (
+                GIT_FETCHES.search(flat) and (PR_HEAD.search(EXPRESSION.sub(_keep_head, flat))
+                                              or (via_env and via_env.search(flat))))
+        else:
+            m = re.search(r"(?:^|[\s{,])(?:ref|repository)\s*:\s*(.+)$", strip_comment(ln))
+            hit = m and (PR_HEAD.search(m.group(1)) or (via_env and via_env.search(m.group(1))))
+        if hit:
+            yield {"line": i, "rule": "pwn-request", "severity": severity,
+                   "note": f"{'/'.join(sorted(triggers))} job fetches pull-request code; it must never run it with "
+                           "secrets or a write token"}
+
+
+def _keep_head(match):
+    """Keep a PR-head expression visible to PR_HEAD; replace any other expression by a placeholder."""
+    return match.group(0) if PR_HEAD.search(match.group(0)) else "X"
+
+
 def cmd_workflows(root):
-    wf = Path(root) / ".github" / "workflows"
+    base = Path(root)
+    wf = base / ".github" / "workflows"
     res = {"files": [], "findings": []}
-    if not wf.exists():
-        return res
-    for p in sorted(list(wf.glob("*.yml")) + list(wf.glob("*.yaml"))):
+    workflows = sorted(list(wf.glob("*.yml")) + list(wf.glob("*.yaml")))
+    actions = sorted(list(base.glob(".github/actions/**/action.y*ml")) + list(base.glob("action.y*ml")))
+    for p in workflows + actions:
         rel = str(p.relative_to(root)).replace("\\", "/")
         res["files"].append(rel)
-        text = p.read_text(encoding="utf-8", errors="replace")
+        text = p.read_text(encoding="utf-8-sig", errors="replace")
         lines = text.splitlines()
+        scripts = script_lines(lines)
         has_perms = re.search(r"(?m)^permissions\s*:", text) is not None
-        if not has_perms and not re.search(r"(?m)^\s{2,}permissions\s*:", text):
+        if p in workflows and not has_perms and not re.search(r"(?m)^\s{2,}permissions\s*:", text):
             res["findings"].append({"file": rel, "line": 1, "rule": "no-permissions-block", "severity": "medium",
                                     "note": "GITHUB_TOKEN gets the repo default; set least-privilege `permissions:`"})
+        res["findings"].extend({"file": rel, **f} for f in pwn_request_findings(lines, scripts))
         for i, ln in enumerate(lines, 1):
             m = USES.match(ln)
             if m:
@@ -281,13 +406,12 @@ def cmd_workflows(root):
                     third = not ref.split("/")[0] in ("actions",)
                     res["findings"].append({"file": rel, "line": i, "rule": "action-not-pinned-to-sha",
                                             "severity": "medium" if third else "low", "note": ref})
-            if re.search(r"\bpull_request_target\b", ln):
-                res["findings"].append({"file": rel, "line": i, "rule": "pull_request_target", "severity": "high",
-                                        "note": "never check out or run PR code with secrets; review carefully"})
-            if re.search(r"\$\{\{\s*github\.event\.(?:issue|pull_request|comment|review|head_commit|commits)[^}]*"
-                         r"(?:title|body|message|name|ref|label|email)[^}]*\}\}", ln) and "run" in "".join(lines[max(0, i - 4):i]):
-                res["findings"].append({"file": rel, "line": i, "rule": "script-injection-risk", "severity": "high",
-                                        "note": "untrusted event text interpolated; pass via env var instead"})
+            if i not in scripts and re.search(r"\bpull_request_target\b", strip_comment(ln)):
+                res["findings"].append({"file": rel, "line": i, "rule": "pull_request_target", "severity": "medium",
+                                        "note": "runs with secrets; never check out or run PR code; review carefully"})
+            for rule, severity, ref in dict.fromkeys(expression_findings(scripts.get(i, ""))):
+                res["findings"].append({"file": rel, "line": i, "rule": rule, "severity": severity,
+                                        "note": f"{ref} is pasted into the script; pass it via `env:` and quote it"})
             if re.search(r"(?i)\bcurl\b[^|]*\|\s*(?:sudo\s+)?(?:ba)?sh", ln):
                 res["findings"].append({"file": rel, "line": i, "rule": "curl-pipe-shell", "severity": "medium",
                                         "note": "unpinned remote script executed in CI"})

@@ -1,6 +1,6 @@
 # Security audit agent skill
 
-An agent skill for Claude Code, OpenAI Codex or any agent that reads `SKILL.md`. Point it at a project and it:
+An agent skill for Claude Code, OpenAI Codex or any agent that reads `SKILL.md`. Point it at a project you own and it:
 
 1. **Maps** the project: detects the type(s) and stack, draws the trust boundaries, builds a threat model and an
    attack-surface inventory (every route, socket, deep link, IPC channel, CLI argument, job and webhook).
@@ -9,14 +9,21 @@ An agent skill for Claude Code, OpenAI Codex or any agent that reads `SKILL.md`.
    APIs (OWASP API Top 10), web (OWASP Top 10, headers, CORS, CSRF, cookies, CSP), mobile (OWASP MASVS), desktop
    (Electron, Tauri, native), LLM and AI features (OWASP LLM Top 10), file uploads, rate limiting and DoS,
    infrastructure and cloud, CI/CD and business logic.
-3. **Uses the tools you have** (gitleaks, trufflehog, semgrep, `npm audit`, osv-scanner, trivy, MobSF, actionlint…) and
-   falls back to a manual method plus a bundled, dependency-free Python helper when they are missing.
-4. **Reports** with a CVSS-aligned severity rubric (Critical / High / Medium / Low / Info), confidence levels, strict
-   evidence rules (`file:line`, never a secret value) and a standard template: findings table, per-finding detail,
-   what was checked and found clean, and what was **not** verified.
-5. **Fixes** the findings one at a time with the owner's approval for risky changes, a regression test per fix,
-   re-verification and an updated report.
-6. **Optionally splits the audit across several agents or models** by domain, with a lead reviewer who merges,
+3. **Looks at it the way an attacker would**, with a playbook for web, API, mobile, desktop, LLM, cloud and servers,
+   CI/CD and supply chain: how each technique works, how to find it in code and configuration, how to confirm it
+   safely and which variants to check. Entries map to CWE, CAPEC and MITRE ATT&CK (Enterprise and Mobile), plus ATLAS
+   for AI. It then combines findings into **attack chains** and scores the end-to-end path.
+4. **Proves findings without causing harm**: an isolated local copy with fake data and providers, a minimal
+   reproduction written as an automated test, harmless markers, and strict limits on anything live.
+5. **Uses the tools you have** (gitleaks, trufflehog, semgrep, `npm audit`, osv-scanner, trivy, ZAP, nuclei, MobSF,
+   actionlint…) and falls back to a manual method plus a bundled, dependency-free Python helper when they are missing.
+6. **Reports** with a CVSS-aligned severity rubric (Critical / High / Medium / Low / Info), confidence levels, strict
+   evidence rules (`file:line`, never a secret value) and a standard template: findings, attack paths, technique
+   coverage, what was checked and found clean, and what was **not** verified.
+7. **Resolves** the findings: failing test first, smallest fix, full test suite, then the attacker check again for the
+   technique and its variants, with the report and fix log updated. Only low-risk fixes are batched; risky changes wait
+   for the owner. A **re-audit** of the changed areas closes the work.
+8. **Optionally splits the audit across several agents or models** by domain, with a lead reviewer who merges,
    de-duplicates and independently verifies the findings.
 
 Works on websites and web apps, APIs and backends, mobile apps (Android, iOS, React Native, Flutter, native), desktop
@@ -24,11 +31,14 @@ apps (Electron, Tauri, native), CLIs and libraries, infrastructure-as-code and C
 
 ## Rules of engagement (built in)
 
-- Static review and local tests only. **No attacks on production or third-party systems** without written
-  authorisation for that exact target. No denial of service, brute force, destructive tests or data exfiltration.
+- For your own projects, or ones you are authorised in writing to test. The goal is to find and fix weaknesses.
+- Static review and local tests first. **No attacks on production or third-party systems.** The only live check allowed
+  is a read-only, rate-limited one against your own system that you name in writing, using your own test accounts. No
+  denial of service, brute force, destructive tests or data exfiltration.
 - **Secrets are never printed.** Evidence is `file:line`, the rule, the length and a short fingerprint.
-- Read-only until the fix phase; one finding at a time; nothing outward-facing (push, deploy, key rotation, history
-  rewrite) without approval.
+- The project is read-only until the fix phase; nothing outward-facing (push, deploy, key rotation, history rewrite)
+  without approval.
+- The playbook describes techniques and how to check for them; it ships no exploit kits or payloads aimed at others.
 - Honest reporting: written · tested · deployed · verified live are kept apart, and "not verified" is never empty.
 
 This skill is a method and checklists, not a certification. It does not replace a professional penetration test, and a
@@ -65,7 +75,9 @@ Ask your agent, for example:
 - "Security-review the mobile app and the API behind it. Read-only; don't contact production."
 - "Check this repository for leaked secrets, including git history, and tell me what to rotate."
 - "Audit our GitHub Actions workflows and deploy scripts."
-- "Is this safe to ship? Then fix the High findings, one at a time, with tests."
+- "Look at this like an attacker: what could someone with a free account do? Verify on a local copy only."
+- "Do a penetration test of my own API on a local copy and show me the attack chains."
+- "Is this safe to ship? Then fix the High findings, each with a failing test first, and re-audit."
 - "Split the audit across three agents (backend, app, infrastructure) and merge the results."
 
 Or run the helper yourself (Python 3.9+, standard library only, read-only, no network):
@@ -78,6 +90,9 @@ python3 security-audit/scripts/scan.py hygiene ./my-project          # .gitignor
 python3 security-audit/scripts/scan.py workflows ./my-project        # GitHub Actions checks
 python3 security-audit/scripts/scan.py all ./my-project --out ../audit-out   # everything, to scan.md + scan.json
 ```
+
+The `workflows` check flags unpinned actions, broad permissions, privileged triggers that fetch pull-request code and
+`${{ github.event.* }}` expressions inside `run:` / `script:` blocks.
 
 Write the output **outside** the project, so nothing sensitive lands in the repository. The script is a starting
 point and a cross-check, not a replacement for gitleaks, trufflehog or semgrep.
@@ -111,11 +126,14 @@ security-audit/
 │   ├── 25-cicd-and-release.md            action pinning, secrets, pull_request_target, signing, publishing
 │   ├── 26-business-logic.md
 │   ├── 27-cli-libraries-and-packages.md
-│   ├── 30-fix-phase.md                   approval matrix, fix loop, regression tests, re-verify
+│   ├── 30-fix-phase.md                   approval matrix, test-first fix loop, batching, re-audit
 │   ├── 31-multi-agent.md                 splitting the audit, merging, de-duplicating, verifying
+│   ├── 40-attacker-playbook.md           attacker's view per surface, mapped to CWE / CAPEC / ATT&CK / ATLAS
+│   ├── 41-attack-chains.md               combining findings, scoring the path, worked examples
+│   ├── 42-safe-verification.md           prove it on a local copy; live limits; ZAP, nuclei, semgrep, adb…
 │   └── 99-common-mistakes.md             false positives, missed classes, process mistakes
-└── templates/                            audit report, finding, threat model, attack surface, fix log,
-                                          regression-test patterns
+└── templates/                            audit report, finding, threat model, attack surface, verification
+                                          test (TS/JS, Python, Kotlin), fix log, regression-test patterns
 ```
 
 ## License

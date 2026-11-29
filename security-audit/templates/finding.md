@@ -6,6 +6,8 @@
 | **Confidence** | Confirmed / Likely / Possible |
 | **Category** | e.g. Broken access control (CWE-639, OWASP A01 / API1 / MASVS-…) |
 | **Location** | `path/file.ext:LINE` (add more lines for each location; commit id for history) |
+| **Technique** | playbook `PB-…` · `CAPEC-…` · ATT&CK `T…` (— if none) |
+| **Chains** | `CH-n` that use this finding, or none |
 | **Status** | Open / In progress / Fixed (unverified) / Fixed and verified / Accepted risk / False positive / Needs owner action |
 
 **What is wrong.** Two or three sentences, plain words.
@@ -22,8 +24,10 @@
 
 **Fix.** The smallest correct change, in words and (if short) code. Mention who must act (agent / developer / owner) and effort (S/M/L).
 
-**Regression test.** What test proves it stays fixed (name, location, assertion).
+**Reproduction / regression test.** The test that fails now and passes after the fix (name, location, assertion; see
+`verification-test.md`).
 
 **References.** CWE / OWASP / vendor advisory links.
 
-**Fix record.** (filled in the fix phase) commit `<sha>` · files · test `<name>` · verified how and when.
+**Fix record.** (filled in the fix phase) commit `<sha>` · files · test `<name>` failed before, passes after · variants
+re-checked · verified how and when.

@@ -9,6 +9,7 @@ agent following SKILL.md is enough for most projects.
 |---|---|
 | **Lead** (one agent) | Runs Phase 0–1 (scope, detect, threat model, attack-surface table), splits the work, merges, de-duplicates, verifies Critical/High, writes the final report and the owner summary |
 | **Domain auditors** (2–6 agents) | Each owns a slice, follows only its reference files, writes findings with its own ID prefix |
+| **Attacker reviewer** (optional) | Runs the attacker pass (40–42) across slices, looks at the seams between them and builds chains (`CH-n`) from everyone's findings |
 | **Verifier** (the lead, or a different model/agent) | Independently re-checks every Critical/High and a sample of the rest before they are reported |
 | **Fixer(s)** (after the report) | Apply approved fixes one finding at a time (30-fix-phase.md); one fixer per file set, never two on the same files |
 
@@ -43,7 +44,8 @@ Return: a table of findings (ID, severity, confidence, title, location).
 
 1. **Collect** all reports. Normalise severities to the rubric (03). One agent's "High" may be another's "Medium" for the same class: re-rate with the same rules.
 2. **De-duplicate** by root cause. If two agents report the same defect (for example a missing ownership check seen in both the client and server slices), keep one finding, list all locations, credit both IDs (`API-4 = MOB-7`).
-3. **Link chains:** findings that combine (leaked key + no rate limit = abuse of billing) get a combined entry referencing each.
+3. **Link chains:** findings that combine (leaked key + no rate limit = abuse of billing) get a `CH-n` entry referencing
+   each, scored as in `41-attack-chains.md`.
 4. **Verify:** for each Critical/High, reproduce or re-read the path yourself. If a finding does not survive, mark `False positive (reason)`, or lower confidence. Verify a sample (about 20%) of Medium and Low for accuracy; if the sample shows a high error rate, send that auditor's report back.
 5. **Resolve conflicts** ("agent A says protected, agent B says open"): trace the actual call path together; record the resolution.
 6. **Gaps:** compare the attack-surface table with the findings and checked-clean lists; every row must be covered by someone, otherwise add it to "not verified" or assign it.

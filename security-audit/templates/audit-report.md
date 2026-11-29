@@ -17,6 +17,8 @@
 - Rules of engagement followed (no production access, no destructive tests, no secrets printed):
 - Tools used (name, version, command) and tools not available:
 - Domains checked: <list of reference areas>
+- Attacker pass: <positions assumed, surfaces covered, where verification ran (local copy / emulator / authorised
+  target, with its authorisation record)>
 
 ## System overview
 
@@ -30,9 +32,23 @@ Short description, trust boundaries and data flows (see `threat-model.md`). Data
 
 Counts: Critical 0 · High 0 · Medium 0 · Low 0 · Info 0
 
+## Attack paths
+
+| Chain | Severity | Confidence | Start → end | Links | Cheapest break | Status |
+|---|---|---|---|---|---|---|
+| CH-1 | | | anonymous → … | X-2 → X-5 | | Open |
+
+<!-- one record per chain (references/41-attack-chains.md), or "no realistic chain found" and what was tried -->
+
 ## Findings in detail
 
 <!-- one block per finding, copy templates/finding.md, ordered by severity -->
+
+## Attacker-pass coverage
+
+| Technique | Result: found (ID) / not found / not applicable / not verified | What was examined, or why not |
+|---|---|---|
+| PB-ID-1 | | |
 
 ## Checked and found clean
 

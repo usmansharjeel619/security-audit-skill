@@ -7,8 +7,12 @@ These apply to every phase. If a rule conflicts with a request, stop and ask the
 - Audit only what the owner has put in scope. Write the scope into the report: repositories, folders, branches,
   environments, hosts.
 - **No live attacks without written authorisation for that exact target.** Static review and local testing are always
-  allowed. A staging copy the owner controls may be tested with a written go-ahead. Production and third-party systems
-  (cloud providers, payment gateways, AI vendors, customers' servers) are never tested actively.
+  allowed. A staging copy the owner controls may be tested with a written go-ahead. Production is not tested actively;
+  the one exception is a narrow, read-only, rate-limited verification of the owner's own system that they name in
+  writing, using their own test accounts (`42-safe-verification.md`). Third-party systems (cloud providers, payment
+  gateways, AI vendors, customers' servers) are never tested, whoever asks.
+- **Thinking like an attacker does not change these rules.** The playbook exists to find and fix weaknesses in the
+  owner's own project: describe techniques and checks, do not build weapons.
 - Passive checks of a public site (reading `robots.txt`, response headers, TLS configuration with one request each) are
   low risk, but still need the owner's go-ahead when the site is not clearly the owner's own.
 - Do not use real customer data. If you meet it, stop reading it, note where it is, and report the exposure.

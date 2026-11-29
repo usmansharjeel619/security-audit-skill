@@ -1,6 +1,6 @@
 # Infrastructure, servers, containers, IaC and cloud
 
-Maps to: CIS Benchmarks, OWASP A05, CWE-250/732/16/276, cloud provider best practices. Read config files, scripts
+Maps to: CIS Benchmarks, OWASP A05, CWE-250/732/276/1188, cloud provider best practices. Read config files, scripts
 and runbooks; do **not** log in to servers, scan or probe hosts unless the owner authorised exactly that.
 Operational documents (OPERATIONS.md, runbooks, deploy scripts) are evidence of the intended setup; what is actually
 running is "not verified" unless the owner gives read-only access.

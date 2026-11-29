@@ -26,7 +26,10 @@ A pipeline holds your secrets and can ship code to every user: it is production.
 | **Notifications and logs** | logs scrubbed; failure messages do not echo secrets; log retention |
 | **Concurrency and triggers** | `on: push` to all branches with deploy steps; scheduled workflows on forks; `workflow_dispatch` inputs validated |
 
-Run `scripts/scan.py workflows <project>`, `actionlint`, `zizmor` or `pinact` when installed.
+Run `scripts/scan.py workflows <project>`, `actionlint`, `zizmor` or `pinact` when installed. The helper reports
+`pwn-request` (a privileged trigger that fetches pull-request code) and `script-injection` (outsider-controlled event
+text in `run:` or `script:`), plus lower-severity expressions to review. It reads text line by line and does not follow
+reusable workflows, job outputs or artefacts: trace those by hand (playbook `PB-CI-1`, `PB-CI-2`, `PB-CI-5`).
 
 ## Other CI systems
 

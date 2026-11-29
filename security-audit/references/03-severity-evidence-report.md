@@ -19,7 +19,8 @@ Adjustments that matter:
   data (credentials, health, payment, minors, messages), easy to automate, existing public exploit.
 - **Lower** when: needs an already-privileged attacker, a precondition that is unlikely, a compensating control
   exists (verified, not assumed), only affects the attacker's own data, dev/test-only code path.
-- **Chains:** report each link, then add a combined finding at the combined severity when links together are worse.
+- **Chains:** report each link, then add a `CH-n` entry when the links together are worse, scored as one end-to-end
+  scenario (`41-attack-chains.md`).
 - Do not inflate: a missing header is not High. Do not deflate: an exposed live key is not Low because "it is only a
   test project" unless you verified that.
 - Public-by-design identifiers (Firebase web config, AdMob app IDs, Google Maps keys restricted by referrer/package,
@@ -49,7 +50,8 @@ Adjustments that matter:
 
 `<PREFIX>-<n>`, stable once assigned (never renumber after sharing). Suggested prefixes: `SEC` (secrets), `DEP`,
 `AUTH`, `AZ` (authorisation), `INJ`, `CRY`, `DATA`, `API`, `WEB`, `MOB`, `DSK`, `LLM`, `UPL`, `DOS`, `INF`, `CI`,
-`BL` (business logic), `X` (cross-cutting / infrastructure as used by a multi-agent audit). In a multi-agent audit
+`BL` (business logic), `X` (cross-cutting / infrastructure as used by a multi-agent audit), `CH` (attack chains).
+(`PB-…` IDs name playbook techniques, not findings.) In a multi-agent audit
 each agent gets its own prefix so IDs never collide.
 
 ## The report
@@ -61,11 +63,13 @@ Use `templates/audit-report.md`. Required sections, in order:
    engagement followed.
 3. **System overview:** type, stack, trust boundaries, data flows (short).
 4. **Findings table:** ID, severity, confidence, title, location, status.
-5. **Findings in detail** (`templates/finding.md` per finding), ordered by severity.
-6. **Checked and found clean:** by domain, with what was examined.
-7. **Not verified:** what could not be checked and why; what would be needed.
-8. **Recommended order of work** and decisions for the owner (rotation, downtime, accepted risks).
-9. **Appendix:** tool output summaries (redacted), attack-surface table, threat model.
+5. **Attack paths:** chains, their links and the cheapest break.
+6. **Findings in detail** (`templates/finding.md` per finding), ordered by severity.
+7. **Attacker-pass coverage:** each technique found / not found / not applicable / not verified.
+8. **Checked and found clean:** by domain, with what was examined.
+9. **Not verified:** what could not be checked and why; what would be needed.
+10. **Recommended order of work** and decisions for the owner (rotation, downtime, accepted risks).
+11. **Appendix:** tool output summaries (redacted), attack-surface table, threat model.
 
 Write for two readers: the owner (plain words, impact, decision) and the developer (file:line, fix, test).
 

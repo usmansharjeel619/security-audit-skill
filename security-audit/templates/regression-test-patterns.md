@@ -1,6 +1,7 @@
 # Regression-test patterns (adapt to the project's test framework)
 
 Every fix gets a test that **fails without the fix and passes with it**. Run it against the unfixed code first.
+Complete examples (TypeScript, Python, Kotlin) and the record to fill in: `verification-test.md`.
 Use fake values and a fake provider; never real secrets or live services. Examples are in Node-style pseudo-code; the
 shape applies to any language.
 

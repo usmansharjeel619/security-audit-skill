@@ -1,6 +1,6 @@
 # Business logic and abuse of intended features
 
-Maps to: OWASP A04 (Insecure Design), API6, ASVS V11, CWE-840/841/362/639/799. No scanner finds these; they come
+Maps to: OWASP A04 (Insecure Design), API6, ASVS V11, CWE-841/362/639/799. No scanner finds these; they come
 from understanding what the product is supposed to do and asking how it can be abused.
 
 ## Method
